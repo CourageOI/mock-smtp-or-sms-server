@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Email & SMS Mock Server</title>
+    <script src="https://unpkg.com/react@17/umd/react.development.js"></script>
+    <script src="https://unpkg.com/react-dom@17/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" />
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        theme: {
+          extend: {
+            fontFamily: {
+              sans: ['Inter', 'sans-serif'],
+            },
+          }
+        }
+      }
+    </script>
+</head>
+<body class="bg-gray-50">
+    <div id="root"></div>
+    <script type="text/babel">
+
+function Email() {
+  const [mails, setMyMail] = React.useState([]);
+  const [wsSocket, setSocketUrl] = React.useState(); 
+  const [status, setStatus] = React.useState(false);
+  const [filter, setFilter] = React.useState('ALL'); // ALL, MAIL, SMS
+  const [selectedMessage, setSelectedMessage] = React.useState(null);
+
+  const loadDataOnlyOnce = () => {
+    const response = fetch(window.location.pathname + 'config')
+      .then(async (response) => await Promise.resolve(response.json()))
+      .then(async (data) => { 
+        const socketUrl = data.wsProtocol + "://" + window.location.hostname + ":" + data.wsPort + data.basePath; 
+        setSocketUrl(socketUrl);
+        
+        const ws = new WebSocket(socketUrl);
+        
+        ws.onopen = () => { 
+          console.log('Now connected to ' + socketUrl); 
+          setStatus(true);
+        };
+        
+        ws.onmessage = (event) => {
+          const message = JSON.parse(event.data);
+          console.log(message);
+          setMyMail(mails => [message, ...mails]);
+        };
+        
+        ws.onclose = () => setStatus(false);
+        ws.onerror = () => setStatus(false);
+      });
+  };
+
+  React.useEffect(() => {
+    loadDataOnlyOnce();
+  }, []);
+
+  const filteredMails = mails.filter(mail => {
+    if (filter === 'ALL') return true;
+    return mail.type === filter;
+  });
+
+  const clearMessages = () => {
+    if (window.confirm('Are you sure you want to clear all messages?')) {
+      setMyMail([]);
+      setSelectedMessage(null);
+    }
+  };
+
+  return (
+    <div class="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100">
+      {/* Header */}
+      <div class="bg-white shadow-sm border-b border-gray-200">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center space-x-3">
+              <div class="bg-blue-600 p-2 rounded-lg">
+                <i class="fas fa-server text-white text-xl"></i>
+              </div>
+              <div>
+                <h1 class="text-2xl font-bold text-gray-900">Mock Server</h1>
+                <p class="text-sm text-gray-500">Email & SMS Testing</p>
+              </div>
+            </div>
+            
+            <div class="flex items-center space-x-4">
+              <div class="flex items-center space-x-2">
+                <div class={`w-2 h-2 rounded-full ${status ? 'bg-green-500 animate-pulse' : 'bg-red-500'}`}></div>
+                <span class={`text-sm font-medium ${status ? 'text-green-600' : 'text-red-600'}`}>
+                  {status ? 'Connected' : 'Disconnected'}
+                </span>
+              </div>
+              
+              <button 
+                onClick={() => window.location.reload(false)} 
+                class="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg transition-colors duration-200 flex items-center space-x-2">
+                <i class="fas fa-sync-alt"></i>
+                <span>Reload</span>
+              </button>
+              
+              <button 
+                onClick={clearMessages} 
+                class="px-4 py-2 bg-red-50 hover:bg-red-100 text-red-600 rounded-lg transition-colors duration-200 flex items-center space-x-2">
+                <i class="fas fa-trash"></i>
+                <span>Clear</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Stats Bar */}
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div 
+            onClick={() => setFilter('ALL')}
+            class={`bg-white rounded-lg p-4 shadow-sm border-2 cursor-pointer transition-all duration-200 ${filter === 'ALL' ? 'border-blue-500 ring-2 ring-blue-200' : 'border-gray-200 hover:border-gray-300'}`}>
+            <div class="flex items-center justify-between">
+              <div>
+                <p class="text-sm text-gray-500 font-medium">Total Messages</p>
+                <p class="text-3xl font-bold text-gray-900 mt-1">{mails.length}</p>
+              </div>
+              <div class="bg-blue-100 p-3 rounded-lg">
+                <i class="fas fa-inbox text-blue-600 text-2xl"></i>
+              </div>
+            </div>
+          </div>
+          
+          <div 
+            onClick={() => setFilter('MAIL')}
+            class={`bg-white rounded-lg p-4 shadow-sm border-2 cursor-pointer transition-all duration-200 ${filter === 'MAIL' ? 'border-purple-500 ring-2 ring-purple-200' : 'border-gray-200 hover:border-gray-300'}`}>
+            <div class="flex items-center justify-between">
+              <div>
+                <p class="text-sm text-gray-500 font-medium">Emails</p>
+                <p class="text-3xl font-bold text-gray-900 mt-1">{mails.filter(m => m.type === 'MAIL').length}</p>
+              </div>
+              <div class="bg-purple-100 p-3 rounded-lg">
+                <i class="fas fa-envelope text-purple-600 text-2xl"></i>
+              </div>
+            </div>
+          </div>
+          
+          <div 
+            onClick={() => setFilter('SMS')}
+            class={`bg-white rounded-lg p-4 shadow-sm border-2 cursor-pointer transition-all duration-200 ${filter === 'SMS' ? 'border-green-500 ring-2 ring-green-200' : 'border-gray-200 hover:border-gray-300'}`}>
+            <div class="flex items-center justify-between">
+              <div>
+                <p class="text-sm text-gray-500 font-medium">SMS Messages</p>
+                <p class="text-3xl font-bold text-gray-900 mt-1">{mails.filter(m => m.type === 'SMS').length}</p>
+              </div>
+              <div class="bg-green-100 p-3 rounded-lg">
+                <i class="fas fa-comment-dots text-green-600 text-2xl"></i>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Messages List */}
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-8">
+        {filteredMails.length === 0 ? (
+          <div class="bg-white rounded-lg shadow-sm p-12 text-center">
+            <div class="bg-gray-100 w-20 h-20 rounded-full flex items-center justify-center mx-auto mb-4">
+              <i class="fas fa-inbox text-gray-400 text-3xl"></i>
+            </div>
+            <h3 class="text-xl font-semibold text-gray-900 mb-2">No messages yet</h3>
+            <p class="text-gray-500">Send an email or SMS to see it appear here</p>
+          </div>
+        ) : (
+          <div class="space-y-3">
+            {filteredMails.map((mailItem, index) => (
+              <div 
+                key={index} 
+                onClick={() => setSelectedMessage(selectedMessage === index ? null : index)}
+                class={`bg-white rounded-lg shadow-sm border border-gray-200 hover:shadow-md transition-all duration-200 cursor-pointer ${selectedMessage === index ? 'ring-2 ring-blue-400' : ''}`}>
+                
+                {/* Message Header */}
+                <div class="p-4">
+                  <div class="flex items-start justify-between">
+                    <div class="flex items-start space-x-3 flex-1 min-w-0">
+                      <div class={`p-2 rounded-lg flex-shrink-0 ${mailItem.type === 'MAIL' ? 'bg-purple-100' : 'bg-green-100'}`}>
+                        <i class={`${mailItem.type === 'MAIL' ? 'fas fa-envelope text-purple-600' : 'fas fa-comment-dots text-green-600'} text-lg`}></i>
+                      </div>
+                      
+                      <div class="flex-1 min-w-0">
+                        <div class="flex items-center space-x-2 mb-1">
+                          <span class={`px-2 py-1 rounded text-xs font-semibold ${mailItem.type === 'MAIL' ? 'bg-purple-100 text-purple-700' : 'bg-green-100 text-green-700'}`}>
+                            {mailItem.type}
+                          </span>
+                          <span class="text-xs text-gray-500">
+                            {mailItem.date ? new Date(mailItem.date).toLocaleString() : 'No date'}
+                          </span>
+                        </div>
+                        
+                        <h3 class="text-lg font-semibold text-gray-900 truncate">
+                          {mailItem.subject || 'No Subject'}
+                        </h3>
+                        
+                        <div class="flex items-center space-x-4 mt-2 text-sm">
+                          <div class="flex items-center space-x-1 text-gray-600">
+                            <i class="fas fa-user text-xs"></i>
+                            <span class="truncate">From: {mailItem.from?.text || 'Unknown'}</span>
+                          </div>
+                          <div class="flex items-center space-x-1 text-gray-600">
+                            <i class="fas fa-arrow-right text-xs"></i>
+                            <span class="truncate">To: {mailItem.to?.text || 'Unknown'}</span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                    
+                    <button class="flex-shrink-0 ml-4">
+                      <i class={`fas fa-chevron-${selectedMessage === index ? 'up' : 'down'} text-gray-400`}></i>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Expanded Message Content */}
+                {selectedMessage === index && (
+                  <div class="border-t border-gray-100 bg-gray-50 p-4">
+                    <div class="bg-white rounded-lg p-4 border border-gray-200">
+                      <h4 class="text-sm font-semibold text-gray-700 mb-2">Message Content:</h4>
+                      <div 
+                        class="prose prose-sm max-w-none text-gray-700"
+                        dangerouslySetInnerHTML={{ __html: mailItem.html || mailItem.textAsHtml || mailItem.text || 'No content' }}>
+                      </div>
+                      
+                      {mailItem.attachments && mailItem.attachments.length > 0 && (
+                        <div class="mt-4 pt-4 border-t border-gray-200">
+                          <h4 class="text-sm font-semibold text-gray-700 mb-2">Attachments:</h4>
+                          <div class="space-y-2">
+                            {mailItem.attachments.map((att, i) => (
+                              <div key={i} class="flex items-center space-x-2 text-sm text-gray-600 bg-gray-50 p-2 rounded">
+                                <i class="fas fa-paperclip"></i>
+                                <span>{att.filename || `Attachment ${i + 1}`}</span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+ReactDOM.render(<Email />, document.getElementById('root'));
+    </script>
+</body>
+</html>
